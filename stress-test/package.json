@@ -1,0 +1,19 @@
+{
+  "name": "websocket-stress-test",
+  "version": "1.0.0",
+  "description": "WebSocket stress testing tool for chat system",
+  "main": "websocket-stress.js",
+  "scripts": {
+    "test": "node websocket-stress.js",
+    "test:light": "node websocket-stress.js --clients 10 --duration 30 --rate 1",
+    "test:medium": "node websocket-stress.js --clients 50 --duration 60 --rate 2",
+    "test:heavy": "node websocket-stress.js --clients 100 --duration 120 --rate 5",
+    "test:extreme": "node websocket-stress.js --clients 500 --duration 180 --rate 10"
+  },
+  "dependencies": {
+    "ws": "^8.14.2"
+  },
+  "keywords": ["websocket", "stress-test", "load-test", "chat"],
+  "author": "Chat System",
+  "license": "MIT"
+}

@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chat Test Client</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        .container {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+        .connection-panel {
+            border: 1px solid #ccc;
+            padding: 15px;
+            border-radius: 5px;
+        }
+        .chat-panel {
+            border: 1px solid #ccc;
+            padding: 15px;
+            border-radius: 5px;
+            height: 400px;
+            display: flex;
+            flex-direction: column;
+        }
+        .messages {
+            flex: 1;
+            border: 1px solid #eee;
+            padding: 10px;
+            overflow-y: auto;
+            margin-bottom: 10px;
+            background: #f9f9f9;
+        }
+        .message {
+            margin: 5px 0;
+            padding: 5px;
+            border-radius: 3px;
+        }
+        .message.sent {
+            background: #e3f2fd;
+            text-align: right;
+        }
+        .message.received {
+            background: #f3e5f5;
+        }
+        .input-group {
+            display: flex;
+            gap: 10px;
+            margin: 5px 0;
+        }
+        input, button {
+            padding: 8px;
+            border: 1px solid #ccc;
+            border-radius: 3px;
+        }
+        input {
+            flex: 1;
+        }
+        button {
+            background: #007bff;
+            color: white;
+            cursor: pointer;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+        }
+        .status {
+            padding: 10px;
+            border-radius: 3px;
+            margin: 10px 0;
+        }
+        .status.connected {
+            background: #d4edda;
+            color: #155724;
+        }
+        .status.disconnected {
+            background: #f8d7da;
+            color: #721c24;
+        }
+    </style>
+</head>
+<body>
+    <h1>Chat Test Client</h1>
+    
+    <div class="container">
+        <div class="connection-panel">
+            <h3>Connection</h3>
+            <div class="input-group">
+                <input type="text" id="userIdInput" placeholder="Your User ID" value="user1">
+                <input type="text" id="serverInput" placeholder="WebSocket Server" value="ws://localhost:8080/ws">
+                <button id="connectBtn" onclick="connect()">Connect</button>
+                <button id="disconnectBtn" onclick="disconnect()" disabled>Disconnect</button>
+            </div>
+            <div id="status" class="status disconnected">Disconnected</div>
+        </div>
+
+        <div class="chat-panel">
+            <h3>Chat</h3>
+            <div id="messages" class="messages"></div>
+            <div class="input-group">
+                <input type="text" id="receiverInput" placeholder="Receiver User ID" value="user2">
+                <input type="text" id="messageInput" placeholder="Type your message..." onkeypress="handleKeyPress(event)">
+                <button id="sendBtn" onclick="sendMessage()" disabled>Send</button>
+                <button id="historyBtn" onclick="getHistory()" disabled>History</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket = null;
+        let currentUserId = '';
+
+        function connect() {
+            const userId = document.getElementById('userIdInput').value.trim();
+            const server = document.getElementById('serverInput').value.trim();
+
+            if (!userId || !server) {
+                alert('Please enter both User ID and Server URL');
+                return;
+            }
+
+            try {
+                socket = new WebSocket(server);
+                currentUserId = userId;
+
+                socket.onopen = function(event) {
+                    updateStatus('Connected', true);
+                    document.getElementById('connectBtn').disabled = true;
+                    document.getElementById('disconnectBtn').disabled = false;
+                    document.getElementById('sendBtn').disabled = false;
+                    document.getElementById('historyBtn').disabled = false;
+
+                    // Send identification
+                    socket.send(JSON.stringify({
+                        type: 'identify',
+                        user_id: userId
+                    }));
+
+                    addMessage('System', 'Connected and identified as ' + userId, 'system');
+                };
+
+                socket.onmessage = function(event) {
+                    const data = JSON.parse(event.data);
+                    
+                    if (data.type === 'message') {
+                        const sender = data.sender === currentUserId ? 'You' : data.sender;
+                        const messageClass = data.sender === currentUserId ? 'sent' : 'received';
+                        addMessage(sender, data.message, messageClass);
+                    } else if (data.type === 'history') {
+                        document.getElementById('messages').innerHTML = '';
+                        data.messages.forEach(msg => {
+                            const sender = msg.sender === currentUserId ? 'You' : msg.sender;
+                            const messageClass = msg.sender === currentUserId ? 'sent' : 'received';
+                            addMessage(sender, msg.message, messageClass);
+                        });
+                    }
+                };
+
+                socket.onclose = function(event) {
+                    updateStatus('Disconnected', false);
+                    document.getElementById('connectBtn').disabled = false;
+                    document.getElementById('disconnectBtn').disabled = true;
+                    document.getElementById('sendBtn').disabled = true;
+                    document.getElementById('historyBtn').disabled = true;
+                    addMessage('System', 'Connection closed', 'system');
+                };
+
+                socket.onerror = function(error) {
+                    addMessage('System', 'Error: ' + error, 'system');
+                };
+
+            } catch (error) {
+                alert('Connection failed: ' + error.message);
+            }
+        }
+
+        function disconnect() {
+            if (socket) {
+                socket.close();
+            }
+        }
+
+        function sendMessage() {
+            const receiver = document.getElementById('receiverInput').value.trim();
+            const message = document.getElementById('messageInput').value.trim();
+
+            if (!receiver || !message) {
+                alert('Please enter both receiver and message');
+                return;
+            }
+
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({
+                    type: 'message',
+                    receiver: receiver,
+                    message: message
+                }));
+
+                document.getElementById('messageInput').value = '';
+            }
+        }
+
+        function getHistory() {
+            const receiver = document.getElementById('receiverInput').value.trim();
+
+            if (!receiver) {
+                alert('Please enter receiver User ID');
+                return;
+            }
+
+            if (socket && socket.readyState === WebSocket.OPEN) {
+                socket.send(JSON.stringify({
+                    type: 'get_history',
+                    receiver: receiver
+                }));
+            }
+        }
+
+        function handleKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+
+        function updateStatus(message, connected) {
+            const statusDiv = document.getElementById('status');
+            statusDiv.textContent = message;
+            statusDiv.className = 'status ' + (connected ? 'connected' : 'disconnected');
+        }
+
+        function addMessage(sender, message, type) {
+            const messagesDiv = document.getElementById('messages');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message ' + type;
+            messageDiv.innerHTML = '<strong>' + sender + ':</strong> ' + message;
+            messagesDiv.appendChild(messageDiv);
+            messagesDiv.scrollTop = messagesDiv.scrollHeight;
+        }
+    </script>
+</body>
+</html>
